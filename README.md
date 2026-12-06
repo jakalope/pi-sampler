@@ -21,24 +21,29 @@ Waveshare 4.3" DSI touchscreen (800×480) · a piano connected by USB.
 
 ## 2. Run the installer
 
-On your Mac, open **Terminal** in the folder that contains `pi-sampler`
-(on Windows use PowerShell). Replace `USER` with the username you chose.
-
-```bash
-scp -r pi-sampler USER@pisampler.local:
-```
+On your Mac, open **Terminal** (on Windows use PowerShell) and connect to the Pi.
+Replace `USER` with the username you chose.
 
 ```bash
 ssh USER@pisampler.local
 ```
 
-Then, on the Pi:
+Then, on the Pi, download PiSampler and run its installer:
+
+```bash
+sudo apt install -y git
+```
+
+```bash
+git clone https://github.com/jakalope/pi-sampler.git
+```
 
 ```bash
 cd pi-sampler && sudo ./install.sh
 ```
 
-This takes 15–20 minutes (it builds the SFZ engine). When it finishes:
+This takes 15–30 minutes (it builds the SFZ engine). It installs everything, including the
+built-in Hammond organ. To update later: `cd pi-sampler && git pull && sudo ./install.sh`. When it finishes:
 
 ```bash
 sudo reboot

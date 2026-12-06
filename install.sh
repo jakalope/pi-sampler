@@ -1,7 +1,9 @@
 #!/bin/bash
 # PiSampler installer - run on a fresh Raspberry Pi OS Lite (64-bit) on a Pi 5:
 #
-#     sudo ./install.sh
+#     sudo apt install -y git
+#     git clone https://github.com/jakalope/pi-sampler.git
+#     cd pi-sampler && sudo ./install.sh
 #
 # Safe to run again (for example after updating the app). Options, as variables:
 #     sudo DAC_OVERLAY=hifiberry-dacplus-std ./install.sh     # different DAC overlay
@@ -71,10 +73,10 @@ fi
 # The built-in Hammond organ. Optional: without it the organ folder is simply absent.
 if command -v setBfree >/dev/null; then
     say "setBfree (organ) already installed"
-elif apt-get install -y setbfree >/dev/null 2>&1 && command -v setBfree >/dev/null; then
+elif apt-get install -y --no-install-recommends setbfree && command -v setBfree >/dev/null; then
     say "setBfree (organ) installed from the package archive"
 else
-    say "NOTE: setBfree could not be installed - there will be no Hammond organ in the list"
+    say "NOTE: setBfree could not be installed (see above) - there will be no Hammond organ in the list"
 fi
 
 # ------------------------------------------------------------------ boot config
@@ -215,7 +217,7 @@ cat > /etc/udev/rules.d/99-pisampler-usb.rules <<'UDEV'
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", RUN+="/usr/local/lib/pisampler/usb-mount add %k"
 ACTION=="remove", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", RUN+="/usr/local/lib/pisampler/usb-mount remove %k"
 UDEV
-udevadm control --reload-rules
+udevadm control --reload-rules 2>/dev/null || true     # picked up at the next boot anyway
 
 # ------------------------------------------------------------------ network share
 say "Sharing $USER_HOME/instruments on the network"
