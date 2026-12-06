@@ -34,7 +34,7 @@ echo "jackd2 jackd/tweak_rt_limits boolean true" | debconf-set-selections
 apt-get update
 apt-get install -y --no-install-recommends \
     jackd2 a2jmidid fluidsynth alsa-utils \
-    sudo cage python3 python3-gi gir1.2-gtk-3.0 python3-jack-client fonts-dejavu-core \
+    sudo cage kbd python3 python3-gi gir1.2-gtk-3.0 python3-jack-client fonts-dejavu-core \
     samba avahi-daemon coreutils util-linux gcc libc6-dev libjack-jackd2-dev
 apt-get install -y --no-install-recommends jack-example-tools 2>/dev/null || true   # jack_lsp, for the doctor
 apt-get install -y --no-install-recommends fonts-inter 2>/dev/null || true
