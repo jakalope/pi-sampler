@@ -81,6 +81,7 @@ the top line takes you back.
 - **Tap an instrument** to load it (rows ending in **›** are folders: tap to open). It turns grey while loading and blue when it's ready to play.
 - **▲ ▼** page through the list; you can also drag it with a finger.
 - **Rescan** looks for new instruments. **Panic** silences stuck notes. **Volume** sets the output level.
+- **Hammond organ** is built in (no files needed): open its folder and pick a sound. The **sustain pedal switches the rotating-speaker (Leslie) effect** between slow and fast; each press flips it. Organ keys aren't touch-sensitive, as on the real thing.
 - Top right shows **● piano name** when the piano is connected, **○ No piano** when not.
 - **Loudness is matched automatically.** The first time an instrument is loaded it shows "Matching loudness…" for a few seconds while it is measured (silently); after that every instrument plays at the same level.
 - The screen dims after 20 seconds without a touch. It stays usable while dim: any touch brightens it and works as normal.
@@ -137,7 +138,8 @@ It checks the DAC, screen, touch, piano and software in order and marks what is 
 
 - `pisampler-jack` – JACK2 audio server on the DAC at 48 kHz, 128-frame buffer × 2 (about 5 ms).
 - `pisampler-midi` – `a2jmidid`, which makes the USB piano appear in JACK and copes with hot-plugging.
-- `pisampler-engine` – the sound engine: **sfizz** for SFZ or **FluidSynth** for SF2/SF3. The app starts and stops it.
+- `pisampler-engine` – the sound engine: **sfizz** for SFZ, **FluidSynth** for SF2/SF3, or **setBfree** for the built-in tonewheel organ. The app starts and stops it.
+- The organ's sounds are drawbar settings in `/opt/pisampler/organ.pgm`. To change them, copy that file to `~/.config/pisampler/organ.pgm`, edit it, and tap Rescan.
 - `pisampler-gain` – a tiny gain stage (`src/pisampler-gain.c`) between engine and DAC, which also applies the key-velocity curve to MIDI on its way to the engine. Each instrument's loudest single note is scaled to −12 dB below full scale, leaving room for chords.
 - `pisampler-ui` – the touchscreen app (`/opt/pisampler`, Python + GTK) inside the `cage` kiosk compositor.
   It wires piano → engine → DAC and re-checks the wiring every half second.

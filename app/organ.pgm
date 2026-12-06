@@ -1,0 +1,19 @@
+# PiSampler: the sounds listed in the "Hammond organ" folder (setBfree programs).
+#
+# One line per sound:  number {name="...", drawbars="...", options}
+# The nine drawbar digits (0-8) are the organ's drawbars from left to right.
+# Options: perc=on  percvol=soft|normal  percspeed=fast|slow  percharm=2nd|3rd
+#          vibrato=v1|v2|v3|c1|c2|c3  vibratoupper=on  overdrive=on
+#          rotaryspeed=chorale|tremolo|stop   (the Leslie speed it starts at)
+# The sustain pedal switches the Leslie between slow (chorale) and fast (tremolo).
+# To change the sounds, copy this file to ~/.config/pisampler/organ.pgm, edit it,
+# and tap Rescan.
+
+1 {name="Jazz",       drawbars="88 8000 000", perc=on, percvol=soft, percspeed=fast, percharm=3rd, vibrato=c3, vibratoupper=on, rotaryspeed=chorale}
+2 {name="Gospel",     drawbars="88 8000 008", vibrato=c3, vibratoupper=on, rotaryspeed=chorale}
+3 {name="Blues",      drawbars="88 8800 000", rotaryspeed=chorale}
+4 {name="Soul",       drawbars="80 8800 008", perc=on, percharm=2nd, rotaryspeed=chorale}
+5 {name="Ballad",     drawbars="68 0808 000", perc=on, percvol=soft, percspeed=fast, rotaryspeed=chorale}
+6 {name="Rock",       drawbars="88 8630 000", overdrive=on, rotaryspeed=chorale}
+7 {name="Full organ", drawbars="88 8888 888", rotaryspeed=chorale}
+8 {name="Soft",       drawbars="80 0800 000", rotaryspeed=chorale}

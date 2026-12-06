@@ -11,6 +11,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import struct
 import subprocess
 import threading
@@ -34,7 +35,12 @@ LOUDNESS_FILE = STATE_FILE.parent / "loudness.json"
 # for many notes sounding together. "off" disables it.
 NORMALIZE_DB = os.environ.get("PISAMPLER_NORMALIZE_DB", "-12").strip().lower()
 
-ENGINE_CLIENT = "pisampler-engine"   # JACK client name used by whichever engine runs
+ENGINE_CLIENT = "pisampler-engine"   # JACK client name given to sfizz and FluidSynth
+ORGAN_CLIENT = "setBfree"            # the organ engine cannot be renamed
+ENGINE_PORTS = f"^({re.escape(ENGINE_CLIENT)}|{re.escape(ORGAN_CLIENT)}):"
+ORGAN_GROUP = "Hammond organ"
+ORGAN_PGM_DEFAULT = Path(__file__).resolve().parent / "organ.pgm"
+ORGAN_PGM_USER = STATE_FILE.parent / "organ.pgm"      # optional: the user's own sounds
 SFZ_VOICES = os.environ.get("PISAMPLER_SFZ_VOICES", "128")
 SFZ_PRELOAD = os.environ.get("PISAMPLER_SFZ_PRELOAD", "8192")
 SF2_POLYPHONY = os.environ.get("PISAMPLER_SF2_POLYPHONY", "256")
@@ -52,7 +58,7 @@ MAX_RETRIES = 3          # automatic engine restarts before giving up
 class Instrument:
     name: str        # what the row says
     path: str
-    kind: str        # "sfz" or "sf2"
+    kind: str        # "sfz", "sf2" or "organ" (path is then the setBfree program)
     source: str      # "" for the Pi's own folder, "USB" for a stick
     group: str = ""      # folder title when the file/library holds several sounds
     group_id: str = ""   # what identifies that folder (a path)
@@ -198,8 +204,26 @@ def _scan_root(root: Path, source: str) -> list[Instrument]:
     return items
 
 
+def organ_pgm() -> Path:
+    return ORGAN_PGM_USER if ORGAN_PGM_USER.is_file() else ORGAN_PGM_DEFAULT
+
+
+def organ_items() -> list[Instrument]:
+    """The built-in tonewheel organ: one row per program in organ.pgm."""
+    binary = shutil.which("setBfree")
+    if not binary:
+        return []
+    try:
+        text = organ_pgm().read_text(errors="replace")
+    except OSError:
+        return []
+    found = re.findall(r'^\s*(\d+)\s*\{\s*name\s*=\s*"([^"]+)"', text, re.M)
+    return [Instrument(name.strip(), binary, "organ", "", ORGAN_GROUP, "organ", 0, int(n))
+            for n, name in found if 1 <= int(n) <= 128]
+
+
 def scan() -> list[Instrument]:
-    items = _scan_root(INSTRUMENT_DIR, "")
+    items = _scan_root(INSTRUMENT_DIR, "") + organ_items()
     for d in usb_instrument_dirs():
         items += _scan_root(d, "USB")
     items.sort(key=lambda i: (i.group or i.name).lower())    # stable: order inside a folder is kept
@@ -294,7 +318,7 @@ class JackLink:
             playback = c.get_ports(is_audio=True, is_input=True, is_physical=True)
             if not playback:
                 raise JackDown("no playback ports")
-            prefix = "^" + re.escape(ENGINE_CLIENT) + ":"
+            prefix = ENGINE_PORTS
             eng_out = c.get_ports(prefix, is_audio=True, is_output=True)
             eng_midi = c.get_ports(prefix, is_midi=True, is_input=True)
             gprefix = "^" + re.escape(GAIN_CLIENT) + ":"
@@ -306,7 +330,7 @@ class JackLink:
             vel_out = c.get_ports(gprefix, is_midi=True, is_output=True)
             has_vel = bool(vel_in and vel_out)
             sources = [p for p in c.get_ports(is_midi=True, is_output=True)
-                       if not p.name.startswith(("pisampler", ENGINE_CLIENT))
+                       if not p.name.startswith(("pisampler", ENGINE_CLIENT, ORGAN_CLIENT + ":"))
                        and "through" not in p.name.lower()]
             if has_gain:
                 for src, dst in zip(gain_out, playback):
@@ -365,9 +389,8 @@ class JackLink:
                     if len(buf):
                         peak[0] = max(peak[0], max(buf), -min(buf))
 
-            prefix = "^" + re.escape(ENGINE_CLIENT) + ":"
-            eng_midi = c.get_ports(prefix, is_midi=True, is_input=True)
-            eng_out = c.get_ports(prefix, is_audio=True, is_output=True)
+            eng_midi = c.get_ports(ENGINE_PORTS, is_midi=True, is_input=True)
+            eng_out = c.get_ports(ENGINE_PORTS, is_audio=True, is_output=True)
             if not eng_midi or not eng_out:
                 return None
             c.activate()
@@ -437,7 +460,7 @@ class JackLink:
                         return
                     pending.pop(0)
 
-            targets = c.get_ports("^" + re.escape(ENGINE_CLIENT) + ":", is_midi=True, is_input=True)
+            targets = c.get_ports(ENGINE_PORTS, is_midi=True, is_input=True)
             if not targets:
                 return
             c.activate()
@@ -474,11 +497,11 @@ def normalize_target() -> float | None:
         return None
 
 
-def set_gain(gain: float) -> bool:
+def _tell_gain_stage(line: str) -> bool:
     try:
         fd = os.open(GAIN_FIFO, os.O_WRONLY | os.O_NONBLOCK)
         try:
-            os.write(fd, f"{gain:.5f}\n".encode())
+            os.write(fd, (line + "\n").encode())
         finally:
             os.close(fd)
         return True
@@ -486,9 +509,20 @@ def set_gain(gain: float) -> bool:
         return False
 
 
+def set_gain(gain: float) -> bool:
+    return _tell_gain_stage(f"{gain:.5f}")
+
+
+def set_pedal_switch(on: bool) -> bool:
+    """The organ uses the sustain pedal as a Leslie speed switch, toggled by each
+    press. Pianos may send a whole range of pedal values, so for the organ the
+    MIDI stage reduces them to one clean press and one release."""
+    return _tell_gain_stage("pedal switch" if on else "pedal pass")
+
+
 def _file_tag(inst: "Instrument") -> list:
     try:
-        st = os.stat(inst.path)
+        st = os.stat(organ_pgm() if inst.kind == "organ" else inst.path)
         return [st.st_mtime_ns, st.st_size]
     except OSError:
         return []
@@ -527,6 +561,11 @@ def engine_command(inst: Instrument) -> list[str]:
         # the log for "Instrument loaded:" to know when loading has finished.
         return ["stdbuf", "-oL", "sfizz_jack", f"--client_name={ENGINE_CLIENT}",
                 f"--num_voices={SFZ_VOICES}", f"--preload_size={SFZ_PRELOAD}", inst.path]
+    if inst.kind == "organ":
+        # -C/-P: only our own settings and sounds. It must not wire itself to the
+        # DAC (that would bypass the gain stage), hence the port name that matches nothing.
+        return [inst.path, "-C", "-P", "-p", str(organ_pgm()), "-l", str(inst.prog),
+                "jack.connect=pisampler-none"]
     return ["fluidsynth", "-a", "jack", "-m", "jack", "-r", SAMPLE_RATE, "-g", SF2_GAIN,
             "-o", f"audio.jack.id={ENGINE_CLIENT}",
             "-o", f"midi.jack.id={ENGINE_CLIENT}",
@@ -663,6 +702,7 @@ class Controller:
         self._ports_since = 0.0
         self._open = normalize_target() is None      # stay closed until loudness is matched
         self._set(active=inst.key, active_name=inst.title, status="loading", message="")
+        set_pedal_switch(inst.kind == "organ")
         try:
             self._engine.start(inst)
         except (OSError, subprocess.SubprocessError) as e:
@@ -800,6 +840,7 @@ class Controller:
             if has_gain and not self._match_loudness():
                 return                       # interrupted by a new command; it takes over
             self._open = True
+            set_pedal_switch(self._wanted.kind == "organ")
             try:
                 self._jack.sync(True)
             except JackDown:

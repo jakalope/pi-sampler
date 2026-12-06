@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Runs the sound engine described in /run/pisampler/engine.cmd (JSON: argv, optional SF2 preset).
 
-Both engines read commands from stdin and misbehave when it closes, so this
+sfizz and FluidSynth read commands from stdin and misbehave when it closes, so this
 keeps a pipe open to them, and turns systemd's stop signal into a clean "quit".
 """
 import json
@@ -18,7 +18,13 @@ argv, preset = cmd["argv"], cmd.get("preset")
 child = subprocess.Popen(argv, stdin=subprocess.PIPE)
 
 
+TAKES_COMMANDS = any(n in argv[0] or n in " ".join(argv[:3]) for n in ("fluidsynth", "sfizz"))
+
+
 def stop(*_):
+    if not TAKES_COMMANDS:               # e.g. the organ: a plain signal is its clean exit
+        child.terminate()
+        return
     try:
         child.stdin.write(b"quit\n")
         child.stdin.flush()

@@ -67,6 +67,16 @@ else
     install -m 755 "$BIN" /usr/local/bin/sfizz_jack
 fi
 
+# ---------------------------------------------------------------- setBfree
+# The built-in Hammond organ. Optional: without it the organ folder is simply absent.
+if command -v setBfree >/dev/null; then
+    say "setBfree (organ) already installed"
+elif apt-get install -y setbfree >/dev/null 2>&1 && command -v setBfree >/dev/null; then
+    say "setBfree (organ) installed from the package archive"
+else
+    say "NOTE: setBfree could not be installed - there will be no Hammond organ in the list"
+fi
+
 # ------------------------------------------------------------------ boot config
 say "Configuring DAC and display in $CONFIG"
 [ -f "$CONFIG.pisampler-backup" ] || cp "$CONFIG" "$CONFIG.pisampler-backup"
@@ -144,7 +154,7 @@ systemctl --global mask pipewire.service pipewire.socket pipewire-pulse.service 
 # ------------------------------------------------------------------ app
 say "Installing the app"
 install -d /opt/pisampler /usr/local/lib/pisampler
-install -m 644 "$SRC/app/core.py" "$SRC/app/ui.py" /opt/pisampler/
+install -m 644 "$SRC/app/core.py" "$SRC/app/ui.py" "$SRC/app/organ.pgm" /opt/pisampler/
 install -m 755 "$SRC/scripts/jack-start" "$SRC/scripts/usb-mount" "$SRC/scripts/engine-run" \
     "$SRC/scripts/tune" /usr/local/lib/pisampler/
 install -m 755 "$SRC/scripts/pisampler-doctor" /usr/local/bin/pisampler-doctor

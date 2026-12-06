@@ -39,7 +39,7 @@ PART=$(cat /sys/fs/cgroup/pisampler.slice/cpuset.cpus.partition 2>/dev/null)
 [ "$PART" = root ] && ok "partition active, audio CPUs: $(cat /sys/fs/cgroup/pisampler.slice/cpuset.cpus.effective)" \
     || bad "partition not active (${PART:-missing})"
 note "OS CPUs: $(cat /sys/fs/cgroup/system.slice/cpuset.cpus.effective 2>/dev/null)"
-for n in jackd a2jmidid sfizz_jack fluidsynth; do
+for n in jackd a2jmidid sfizz_jack fluidsynth setBfree; do
     for pid in $(pgrep -x $n); do note "$n runs on CPUs $(taskset -cp $pid 2>/dev/null | sed 's/.*: //')"; done
 done
 STRAY=$(for d in /proc/irq/[0-9]*; do n=${d##*/}; grep -q '[23]' "$d/effective_affinity_list" 2>/dev/null || continue
@@ -50,7 +50,7 @@ STRAY=$(for d in /proc/irq/[0-9]*; do n=${d##*/}; grep -q '[23]' "$d/effective_a
 echo "6. Audio engine"
 if command -v jack_lsp >/dev/null; then
     PORTS=$(asuser jack_lsp -c 2>/dev/null)
-    echo "$PORTS" | grep -q '^pisampler-engine:' && ok "engine loaded and connected:" || bad "no instrument loaded"
+    echo "$PORTS" | grep -q -E '^(pisampler-engine|setBfree):' && ok "engine loaded and connected:" || bad "no instrument loaded"
     echo "$PORTS" | sed 's/^/        /'
     # Late cycles during the silent loudness measurement are not audible: skip those seconds.
     XR=$(journalctl -u pisampler-jack -b --no-pager 2>/dev/null | grep -i xrun | awk '

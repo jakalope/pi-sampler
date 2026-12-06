@@ -7,6 +7,9 @@
  * with note-on velocities passed through a curve. PISAMPLER_VELOCITY_MID says
  * what a medium press (64) becomes; 64 leaves velocity untouched, higher values
  * make medium playing sound nearly as strong as the hardest press.
+ * A line "pedal switch" on the FIFO makes the sustain pedal (CC 64) come out
+ * as one clean press and one release, for engines that use it as a switch;
+ * "pedal pass" restores the piano's own values.
  * Both run inside the JACK graph, so they add no latency.
  *
  * Build: gcc -O2 -o pisampler-gain pisampler-gain.c -ljack -lm
@@ -18,11 +21,14 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 static jack_port_t *in[2], *out[2], *midi_in, *midi_out;
 static unsigned char curve[128];
+static _Atomic int pedal_switch;   /* 1: sustain pedal is reduced to on/off edges */
+static int pedal_down;
 static _Atomic float target = 1.0f;
 static float current = 1.0f;
 
@@ -48,6 +54,14 @@ static int process(jack_nframes_t n, void *arg)
         jack_midi_event_t ev;
         if (jack_midi_event_get(&ev, mi, k) != 0)
             continue;
+        int pedal = -1;
+        if (ev.size == 3 && (ev.buffer[0] & 0xF0) == 0xB0 && ev.buffer[1] == 64
+            && atomic_load(&pedal_switch)) {
+            pedal = ev.buffer[2] >= 64;
+            if (pedal == pedal_down)
+                continue;                /* still on the same side: nothing new */
+            pedal_down = pedal;
+        }
         jack_midi_data_t *d = jack_midi_event_reserve(mo, ev.time, ev.size);
         if (!d)
             break;                       /* output buffer full */
@@ -55,6 +69,8 @@ static int process(jack_nframes_t n, void *arg)
             d[b] = ev.buffer[b];
         if (ev.size == 3 && (d[0] & 0xF0) == 0x90)   /* note-on; velocity 0 stays note-off */
             d[2] = curve[d[2] & 0x7F];
+        if (pedal >= 0)
+            d[2] = pedal ? 127 : 0;
     }
     return 0;
 }
@@ -113,6 +129,12 @@ int main(int argc, char **argv)
     }
     char line[64];
     while (fgets(line, sizeof line, f)) {
+        if (strncmp(line, "pedal ", 6) == 0) {
+            atomic_store(&pedal_switch, strncmp(line + 6, "switch", 6) == 0);
+            printf("pedal %s\n", atomic_load(&pedal_switch) ? "switch" : "pass");
+            fflush(stdout);
+            continue;
+        }
         float g = strtof(line, NULL);
         if (g >= 0.0f && g <= 32.0f) {   /* up to +30 dB */
             atomic_store(&target, g);
