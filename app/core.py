@@ -301,6 +301,10 @@ class JackLink:
             gain_in = c.get_ports(gprefix, is_audio=True, is_input=True)
             gain_out = c.get_ports(gprefix, is_audio=True, is_output=True)
             has_gain = len(gain_in) >= 2 and len(gain_out) >= 2
+            # the same client reshapes key velocity on its way to the engine
+            vel_in = c.get_ports(gprefix, is_midi=True, is_input=True)
+            vel_out = c.get_ports(gprefix, is_midi=True, is_output=True)
+            has_vel = bool(vel_in and vel_out)
             sources = [p for p in c.get_ports(is_midi=True, is_output=True)
                        if not p.name.startswith(("pisampler", ENGINE_CLIENT))
                        and "through" not in p.name.lower()]
@@ -313,9 +317,17 @@ class JackLink:
                     self._connect(c, src, dst)
                 if len(eng_out) == 1 and len(dest) > 1:      # mono engine -> both sides
                     self._connect(c, eng_out[0], dest[1])
+                for dst in eng_midi:
+                    if has_vel:
+                        self._connect(c, vel_out[0], dst)
+                    for src in sources:
+                        if has_vel:              # never both paths: notes would double
+                            self._disconnect(c, src, dst)
+                        else:
+                            self._connect(c, src, dst)
+            if has_vel:
                 for src in sources:
-                    for dst in eng_midi:
-                        self._connect(c, src, dst)
+                    self._connect(c, src, vel_in[0])
             return (bool(eng_out and eng_midi),
                     sorted({_device_name(p.name) for p in sources}), has_gain)
         except JackDown:
@@ -391,6 +403,14 @@ class JackLink:
             c.connect(src, dst)
         except Exception:
             pass    # port vanished or already connected; retried on next sync
+
+    @staticmethod
+    def _disconnect(c, src, dst):
+        try:
+            if any(p.name == dst.name for p in c.get_all_connections(src)):
+                c.disconnect(src, dst)
+        except Exception:
+            pass
 
     def panic(self) -> None:
         """Sustain off, all sound off, all notes off on every channel."""

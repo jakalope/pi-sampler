@@ -123,9 +123,18 @@ PISAMPLER_SFZ_VOICES=128
 # Loudness matching: the loudest single note of every instrument is set to this
 # level (dB below full scale). Lower (e.g. -15) if dense chords distort, "off" to disable.
 PISAMPLER_NORMALIZE_DB=-12
+# Touch response: the velocity a medium key press (64 of 127) is turned into.
+# 64 = unchanged; higher = medium playing sounds nearly as strong as the hardest press.
+PISAMPLER_VELOCITY_MID=108
 # Screen: dim after this many seconds without a touch (0 = never), and how dim (percent).
 PISAMPLER_DIM_AFTER=20
 PISAMPLER_DIM_PERCENT=5
+DEF
+# Settings added in later versions: append them to an existing settings file.
+grep -q '^PISAMPLER_VELOCITY_MID=' /etc/default/pisampler || cat >> /etc/default/pisampler <<'DEF'
+# Touch response: the velocity a medium key press (64 of 127) is turned into.
+# 64 = unchanged; higher = medium playing sounds nearly as strong as the hardest press.
+PISAMPLER_VELOCITY_MID=108
 DEF
 # A desktop sound server would grab the DAC; make sure none starts for this user.
 systemctl --global mask pipewire.service pipewire.socket pipewire-pulse.service \
@@ -139,7 +148,7 @@ install -m 644 "$SRC/app/core.py" "$SRC/app/ui.py" /opt/pisampler/
 install -m 755 "$SRC/scripts/jack-start" "$SRC/scripts/usb-mount" "$SRC/scripts/engine-run" \
     "$SRC/scripts/tune" /usr/local/lib/pisampler/
 install -m 755 "$SRC/scripts/pisampler-doctor" /usr/local/bin/pisampler-doctor
-gcc -O2 -o /usr/local/lib/pisampler/pisampler-gain "$SRC/src/pisampler-gain.c" -ljack \
+gcc -O2 -o /usr/local/lib/pisampler/pisampler-gain "$SRC/src/pisampler-gain.c" -ljack -lm \
     || die "could not build the gain stage (src/pisampler-gain.c)"
 install -d -o "$USER_NAME" -g "$USER_NAME" "$USER_HOME/instruments"
 install -d /media/usb

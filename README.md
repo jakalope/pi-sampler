@@ -109,6 +109,9 @@ It checks the DAC, screen, touch, piano and software in order and marks what is 
   ```
 - Sound plays at the wrong pitch or speed: same fix, use `hifiberry-dacplus-std`.
 
+**Keys feel too soft or too touchy**
+- Medium-strength playing is boosted to nearly full strength by default. To change it, edit `PISAMPLER_VELOCITY_MID` in `/etc/default/pisampler` (the strength a medium press becomes, out of 127): `64` gives the piano's own response, `108` is the default, higher is punchier. Reboot afterwards.
+
 **Crackles or dropouts**
 - Edit the settings file with `sudo nano /etc/default/pisampler`, change `PISAMPLER_NPERIODS=2` to `3`, save, reboot. If still crackling, set `PISAMPLER_PERIOD=256`.
 - Distortion only on big, loud chords: lower the loudness target in the same file, e.g. `PISAMPLER_NORMALIZE_DB=-15`, and turn your amplifier up instead.
@@ -135,7 +138,7 @@ It checks the DAC, screen, touch, piano and software in order and marks what is 
 - `pisampler-jack` – JACK2 audio server on the DAC at 48 kHz, 128-frame buffer × 2 (about 5 ms).
 - `pisampler-midi` – `a2jmidid`, which makes the USB piano appear in JACK and copes with hot-plugging.
 - `pisampler-engine` – the sound engine: **sfizz** for SFZ or **FluidSynth** for SF2/SF3. The app starts and stops it.
-- `pisampler-gain` – a tiny gain stage (`src/pisampler-gain.c`) between engine and DAC. Each instrument's loudest single note is scaled to −12 dB below full scale, leaving room for chords.
+- `pisampler-gain` – a tiny gain stage (`src/pisampler-gain.c`) between engine and DAC, which also applies the key-velocity curve to MIDI on its way to the engine. Each instrument's loudest single note is scaled to −12 dB below full scale, leaving room for chords.
 - `pisampler-ui` – the touchscreen app (`/opt/pisampler`, Python + GTK) inside the `cage` kiosk compositor.
   It wires piano → engine → DAC and re-checks the wiring every half second.
 - **CPU split.** The Pi 5 has four cores. Cores 2–3 are a kernel cpuset partition (`pisampler.slice`)
