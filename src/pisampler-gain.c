@@ -7,17 +7,20 @@
  * with note-on velocities passed through a curve. PISAMPLER_VELOCITY_MID says
  * what a medium press (64) becomes; 64 leaves velocity untouched, higher values
  * make medium playing sound nearly as strong as the hardest press.
+ * The output passes a limiter with a ceiling of -1 dB, so many loud notes
+ * together are turned down for a moment instead of clipping at the DAC.
  * A line "pedal switch" on the FIFO makes the sustain pedal (CC 64) come out
  * as one clean press and one release, for engines that use it as a switch;
  * "pedal pass" restores the piano's own values.
  * Both run inside the JACK graph, so they add no latency.
  *
- * Build: gcc -O2 -o pisampler-gain pisampler-gain.c -ljack -lm
+ * Build: gcc -O2 -o pisampler-gain pisampler-gain.c -ljack -lm -lpthread
  */
 #include <fcntl.h>
 #include <jack/jack.h>
 #include <jack/midiport.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +30,10 @@
 
 static jack_port_t *in[2], *out[2], *midi_in, *midi_out;
 static unsigned char curve[128];
+#define CEILING 0.891f              /* -1 dB below full scale */
+static float limit_env = 1.0f, limit_release = 0.0001f;
+static _Atomic float limit_lowest = 1.0f;   /* deepest reduction since last report */
+static _Atomic int limit_periods;           /* audio periods in which it worked */
 static _Atomic int pedal_switch;   /* 1: sustain pedal is reduced to on/off edges */
 static int pedal_down;
 static _Atomic float target = 1.0f;
@@ -39,13 +46,31 @@ static int process(jack_nframes_t n, void *arg)
     const float step = n ? (goal - current) / (float)n : 0.0f;
     const float *i0 = jack_port_get_buffer(in[0], n), *i1 = jack_port_get_buffer(in[1], n);
     float *o0 = jack_port_get_buffer(out[0], n), *o1 = jack_port_get_buffer(out[1], n);
-    float g = current;
+    float g = current, e = limit_env, lowest = 1.0f;
     for (jack_nframes_t k = 0; k < n; k++) {
         g += step;
-        o0[k] = i0[k] * g;
-        o1[k] = i1[k] * g;
+        const float l = i0[k] * g, r = i1[k] * g;
+        const float a = fabsf(l), b = fabsf(r), peak = a > b ? a : b;
+        /* Limiter: the moment a sample would pass the ceiling the level is
+         * pulled down just enough (no look-ahead, so no delay), then let back
+         * up slowly so a loud chord is turned down rather than distorted. */
+        const float need = peak > CEILING ? CEILING / peak : 1.0f;
+        if (need < e)
+            e = need;
+        else
+            e += (1.0f - e) * limit_release;
+        if (e < lowest)
+            lowest = e;
+        o0[k] = l * e;
+        o1[k] = r * e;
     }
     current = goal;
+    limit_env = e;
+    if (lowest < 0.999f) {
+        if (lowest < atomic_load(&limit_lowest))
+            atomic_store(&limit_lowest, lowest);
+        atomic_fetch_add(&limit_periods, 1);
+    }
 
     void *mi = jack_port_get_buffer(midi_in, n), *mo = jack_port_get_buffer(midi_out, n);
     jack_midi_clear_buffer(mo);
@@ -73,6 +98,23 @@ static int process(jack_nframes_t n, void *arg)
             d[2] = pedal ? 127 : 0;
     }
     return 0;
+}
+
+/* Says in the log when the limiter had to work, so clipping complaints can be checked. */
+static void *report(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        sleep(5);
+        const int periods = atomic_exchange(&limit_periods, 0);
+        const float lowest = atomic_exchange(&limit_lowest, 1.0f);
+        if (periods > 0) {
+            printf("limiter: held peaks down by up to %.1f dB (%d periods in 5 s)\n",
+                   -20.0 * log10(lowest > 1e-6f ? lowest : 1e-6f), periods);
+            fflush(stdout);
+        }
+    }
+    return NULL;
 }
 
 static void on_shutdown(void *arg)
@@ -108,6 +150,11 @@ int main(int argc, char **argv)
     }
     printf("velocity: 64 -> %d (gamma %.3f)\n", curve[64], gamma);
     fflush(stdout);
+
+    /* release: back to 63% of full level in 0.25 s */
+    limit_release = 1.0f - expf(-1.0f / (0.25f * (float)jack_get_sample_rate(c)));
+    pthread_t reporter;
+    pthread_create(&reporter, NULL, report, NULL);
 
     jack_set_process_callback(c, process, NULL);
     jack_on_shutdown(c, on_shutdown, NULL);

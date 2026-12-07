@@ -143,6 +143,11 @@ PISAMPLER_DIM_AFTER=20
 PISAMPLER_DIM_PERCENT=5
 DEF
 # Settings added in later versions: append them to an existing settings file.
+grep -q '^PISAMPLER_NORMALIZE_DB=' /etc/default/pisampler || cat >> /etc/default/pisampler <<'DEF'
+# Loudness matching: the loudest single note of every instrument is set to this
+# level (dB below full scale). Lower (e.g. -15) if dense chords distort, "off" to disable.
+PISAMPLER_NORMALIZE_DB=-12
+DEF
 grep -q '^PISAMPLER_VELOCITY_MID=' /etc/default/pisampler || cat >> /etc/default/pisampler <<'DEF'
 # Touch response: the velocity a medium key press (64 of 127) is turned into.
 # 64 = unchanged; higher = medium playing sounds nearly as strong as the hardest press.
@@ -160,7 +165,7 @@ install -m 644 "$SRC/app/core.py" "$SRC/app/ui.py" "$SRC/app/organ.pgm" /opt/pis
 install -m 755 "$SRC/scripts/jack-start" "$SRC/scripts/usb-mount" "$SRC/scripts/engine-run" \
     "$SRC/scripts/tune" /usr/local/lib/pisampler/
 install -m 755 "$SRC/scripts/pisampler-doctor" /usr/local/bin/pisampler-doctor
-gcc -O2 -o /usr/local/lib/pisampler/pisampler-gain "$SRC/src/pisampler-gain.c" -ljack -lm \
+gcc -O2 -o /usr/local/lib/pisampler/pisampler-gain "$SRC/src/pisampler-gain.c" -ljack -lm -lpthread \
     || die "could not build the gain stage (src/pisampler-gain.c)"
 install -d -o "$USER_NAME" -g "$USER_NAME" "$USER_HOME/instruments"
 install -d /media/usb

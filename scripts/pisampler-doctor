@@ -58,6 +58,9 @@ if command -v jack_lsp >/dev/null; then
         END { n = 0; for (i = 1; i <= NR; i++) if (!(t[i] in skip)) n++; print n }')
     [ "${XR:-0}" -eq 0 ] && ok "no dropouts (xruns) since boot" || note "dropouts (xruns) since boot: $XR"
 fi
+LIM=$(journalctl -u pisampler-gain -b --no-pager 2>/dev/null | grep -c "limiter:")
+[ "${LIM:-0}" -eq 0 ] && ok "output never reached the limiter since boot" \
+    || note "the limiter turned loud peaks down $LIM time(s) since boot (normal for big chords; if constant, lower PISAMPLER_NORMALIZE_DB)"
 [ -f /run/pisampler/engine.log ] && { note "last engine messages:"; tail -n 4 /run/pisampler/engine.log | sed 's/^/          /'; }
 
 echo

@@ -120,7 +120,7 @@ It checks the DAC, screen, touch, piano and software in order and marks what is 
 
 **Crackles or dropouts**
 - Edit the settings file with `sudo nano /etc/default/pisampler`, change `PISAMPLER_NPERIODS=2` to `3`, save, reboot. If still crackling, set `PISAMPLER_PERIOD=256`.
-- Distortion only on big, loud chords: lower the loudness target in the same file, e.g. `PISAMPLER_NORMALIZE_DB=-15`, and turn your amplifier up instead.
+- Distortion on big, loud chords: a built-in limiter stops the Pi's own output from clipping, so check that the mixer or amplifier input isn't overloaded (turn its input gain down, or lower the Volume slider). If big chords sound squashed instead, lower the loudness target in the same file, e.g. `PISAMPLER_NORMALIZE_DB=-15`, and turn your amplifier up.
 - Use the official 27 W Pi 5 power supply and a fast SD card (A2 class).
 
 **Piano not detected ("○ No piano")**
@@ -145,7 +145,7 @@ It checks the DAC, screen, touch, piano and software in order and marks what is 
 - `pisampler-midi` – `a2jmidid`, which makes the USB piano appear in JACK and copes with hot-plugging.
 - `pisampler-engine` – the sound engine: **sfizz** for SFZ, **FluidSynth** for SF2/SF3, or **setBfree** for the built-in tonewheel organ. The app starts and stops it.
 - The organ's sounds are drawbar settings in `/opt/pisampler/organ.pgm`. To change them, copy that file to `~/.config/pisampler/organ.pgm`, edit it, and tap Rescan.
-- `pisampler-gain` – a tiny gain stage (`src/pisampler-gain.c`) between engine and DAC, which also applies the key-velocity curve to MIDI on its way to the engine. Each instrument's loudest single note is scaled to −12 dB below full scale, leaving room for chords.
+- `pisampler-gain` – a tiny gain stage (`src/pisampler-gain.c`) between engine and DAC, which also applies the key-velocity curve to MIDI on its way to the engine. Each instrument's loudest single note is scaled to −12 dB below full scale, leaving room for chords. A limiter at −1 dB (no added delay) turns down anything that would still clip.
 - `pisampler-ui` – the touchscreen app (`/opt/pisampler`, Python + GTK) inside the `cage` kiosk compositor.
   It wires piano → engine → DAC and re-checks the wiring every half second.
 - **CPU split.** The Pi 5 has four cores. Cores 2–3 are a kernel cpuset partition (`pisampler.slice`)
