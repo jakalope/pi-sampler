@@ -86,7 +86,7 @@ the top line takes you back.
 - **Tap an instrument** to load it (rows ending in **›** are folders: tap to open). It turns grey while loading and blue when it's ready to play.
 - **▲ ▼** page through the list; you can also drag it with a finger.
 - **Rescan** looks for new instruments. **Panic** silences stuck notes. **Volume** sets the output level.
-- **Hammond organ** is built in (no files needed): open its folder and pick a sound. The **sustain pedal switches the rotating-speaker (Leslie) effect** between slow and fast; each press flips it. Organ keys aren't touch-sensitive, as on the real thing.
+- **Hammond organ** is built in (no files needed): open its folder and pick a sound. The **lowest key on the piano (the bottom A) switches the rotating-speaker (Leslie) effect** between slow and fast; each press flips it, and that key plays no note. The sustain pedal holds notes as usual. Organ keys aren't touch-sensitive, as on the real thing.
 - Top right shows **● piano name** when the piano is connected, **○ No piano** when not.
 - **Loudness is matched automatically.** The first time an instrument is loaded it shows "Matching loudness…" for a few seconds while it is measured (silently); after that every instrument plays at the same level.
 - The screen dims after 20 seconds without a touch. It stays usable while dim: any touch brightens it and works as normal.

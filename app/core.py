@@ -514,10 +514,10 @@ def set_gain(gain: float) -> bool:
 
 
 def set_pedal_switch(on: bool) -> bool:
-    """The organ uses the sustain pedal as a Leslie speed switch, toggled by each
-    press. Pianos may send a whole range of pedal values, so for the organ the
-    MIDI stage reduces them to one clean press and one release."""
-    return _tell_gain_stage("pedal switch" if on else "pedal pass")
+    """Organ handling in the MIDI stage: the organ engine has no sustain, so the
+    stage holds notes while the pedal is down, and the lowest key (A0) becomes
+    the Leslie slow/fast switch."""
+    return _tell_gain_stage("pedal organ" if on else "pedal pass")
 
 
 def _file_tag(inst: "Instrument") -> list:

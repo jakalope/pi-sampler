@@ -9,9 +9,10 @@
  * make medium playing sound nearly as strong as the hardest press.
  * The output passes a limiter with a ceiling of -1 dB, so many loud notes
  * together are turned down for a moment instead of clipping at the DAC.
- * A line "pedal switch" on the FIFO makes the sustain pedal (CC 64) come out
- * as one clean press and one release, for engines that use it as a switch;
- * "pedal pass" restores the piano's own values.
+ * A line "pedal organ" on the FIFO selects organ handling: the organ engine has
+ * no sustain, so while the pedal is down note-offs are kept back here, and the
+ * lowest key (A0, or PISAMPLER_ORGAN_SWITCH_KEY) becomes the Leslie speed switch.
+ * "pedal pass" restores plain pass-through for the sampled instruments.
  * Both run inside the JACK graph, so they add no latency.
  *
  * Build: gcc -O2 -o pisampler-gain pisampler-gain.c -ljack -lm -lpthread
@@ -34,10 +35,32 @@ static unsigned char curve[128];
 static float limit_env = 1.0f, limit_release = 0.0001f;
 static _Atomic float limit_lowest = 1.0f;   /* deepest reduction since last report */
 static _Atomic int limit_periods;           /* audio periods in which it worked */
-static _Atomic int pedal_switch;   /* 1: sustain pedal is reduced to on/off edges */
-static int pedal_down;
+static _Atomic int organ_mode;     /* 1: pedal sustains here, lowest key switches the Leslie */
+static int organ_was, pedal_down;
+static unsigned char held[128];    /* note-off status byte kept back while the pedal is down */
+static unsigned char switch_key = 21;   /* A0, the lowest key of an 88-key piano */
 static _Atomic float target = 1.0f;
 static float current = 1.0f;
+
+static int emit(void *buf, jack_nframes_t time, unsigned char a, unsigned char b, unsigned char c)
+{
+    jack_midi_data_t *d = jack_midi_event_reserve(buf, time, 3);
+    if (!d)
+        return 0;
+    d[0] = a; d[1] = b; d[2] = c;
+    return 1;
+}
+
+/* Pedal is up: send the note-offs that were kept back (the rest next period if the buffer fills). */
+static void release_held(void *buf, jack_nframes_t time)
+{
+    for (int k = 0; k < 128; k++)
+        if (held[k]) {
+            if (!emit(buf, time, held[k], (unsigned char)k, 0))
+                return;
+            held[k] = 0;
+        }
+}
 
 static int process(jack_nframes_t n, void *arg)
 {
@@ -74,18 +97,46 @@ static int process(jack_nframes_t n, void *arg)
 
     void *mi = jack_port_get_buffer(midi_in, n), *mo = jack_port_get_buffer(midi_out, n);
     jack_midi_clear_buffer(mo);
+    const int organ = atomic_load(&organ_mode);
+    if (organ != organ_was) {            /* instrument changed: forget held notes */
+        organ_was = organ;
+        pedal_down = 0;
+        for (int k = 0; k < 128; k++)
+            held[k] = 0;
+    }
+    if (organ && !pedal_down)
+        release_held(mo, 0);             /* anything that did not fit last period */
+    jack_nframes_t now = 0;
     const jack_nframes_t events = jack_midi_get_event_count(mi);
     for (jack_nframes_t k = 0; k < events; k++) {
         jack_midi_event_t ev;
         if (jack_midi_event_get(&ev, mi, k) != 0)
             continue;
-        int pedal = -1;
-        if (ev.size == 3 && (ev.buffer[0] & 0xF0) == 0xB0 && ev.buffer[1] == 64
-            && atomic_load(&pedal_switch)) {
-            pedal = ev.buffer[2] >= 64;
-            if (pedal == pedal_down)
-                continue;                /* still on the same side: nothing new */
-            pedal_down = pedal;
+        now = ev.time;
+        if (organ && ev.size == 3) {
+            const unsigned char type = ev.buffer[0] & 0xF0, ch = ev.buffer[0] & 0x0F;
+            const unsigned char key = ev.buffer[1] & 0x7F, val = ev.buffer[2] & 0x7F;
+            const int on = type == 0x90 && val > 0, off = type == 0x80 || (type == 0x90 && val == 0);
+            if ((on || off) && key == switch_key) {
+                /* the lowest key is the Leslie speed switch (the organ toggles on CC 64 >= 64) */
+                emit(mo, now, 0xB0 | ch, 64, on ? 127 : 0);
+                continue;
+            }
+            if (type == 0xB0 && key == 64) {
+                /* the organ has no sustain of its own: the pedal holds note-offs back here */
+                pedal_down = val >= 64;
+                if (!pedal_down)
+                    release_held(mo, now);
+                continue;
+            }
+            if (off && pedal_down) {
+                held[key] = 0x80 | ch;
+                continue;
+            }
+            if (on && held[key]) {       /* struck again while sustained: let it re-sound */
+                emit(mo, now, held[key], key, 0);
+                held[key] = 0;
+            }
         }
         jack_midi_data_t *d = jack_midi_event_reserve(mo, ev.time, ev.size);
         if (!d)
@@ -94,8 +145,6 @@ static int process(jack_nframes_t n, void *arg)
             d[b] = ev.buffer[b];
         if (ev.size == 3 && (d[0] & 0xF0) == 0x90)   /* note-on; velocity 0 stays note-off */
             d[2] = curve[d[2] & 0x7F];
-        if (pedal >= 0)
-            d[2] = pedal ? 127 : 0;
     }
     return 0;
 }
@@ -148,6 +197,9 @@ int main(int argc, char **argv)
         long o = lround(127.0 * pow(v / 127.0, gamma));
         curve[v] = (unsigned char)(o < 1 ? 1 : o > 127 ? 127 : o);
     }
+    const char *sk = getenv("PISAMPLER_ORGAN_SWITCH_KEY");
+    if (sk && *sk && atoi(sk) >= 0 && atoi(sk) <= 127)
+        switch_key = (unsigned char)atoi(sk);
     printf("velocity: 64 -> %d (gamma %.3f)\n", curve[64], gamma);
     fflush(stdout);
 
@@ -177,8 +229,8 @@ int main(int argc, char **argv)
     char line[64];
     while (fgets(line, sizeof line, f)) {
         if (strncmp(line, "pedal ", 6) == 0) {
-            atomic_store(&pedal_switch, strncmp(line + 6, "switch", 6) == 0);
-            printf("pedal %s\n", atomic_load(&pedal_switch) ? "switch" : "pass");
+            atomic_store(&organ_mode, strncmp(line + 6, "organ", 5) == 0);
+            printf("pedal %s\n", atomic_load(&organ_mode) ? "organ" : "pass");
             fflush(stdout);
             continue;
         }

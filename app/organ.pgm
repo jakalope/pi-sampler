@@ -5,7 +5,8 @@
 # Options: perc=on  percvol=soft|normal  percspeed=fast|slow  percharm=2nd|3rd
 #          vibrato=v1|v2|v3|c1|c2|c3  vibratoupper=on  overdrive=on
 #          rotaryspeed=chorale|tremolo|stop   (the Leslie speed it starts at)
-# The sustain pedal switches the Leslie between slow (chorale) and fast (tremolo).
+# The lowest key (A0) switches the Leslie between slow (chorale) and fast (tremolo);
+# the sustain pedal holds notes.
 # To change the sounds, copy this file to ~/.config/pisampler/organ.pgm, edit it,
 # and tap Rescan.
 
