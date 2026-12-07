@@ -116,7 +116,7 @@ It checks the DAC, screen, touch, piano and software in order and marks what is 
 - Sound plays at the wrong pitch or speed: same fix, use `hifiberry-dacplus-std`.
 
 **Keys feel too soft or too touchy**
-- Medium-strength playing is boosted to nearly full strength by default. To change it, edit `PISAMPLER_VELOCITY_MID` in `/etc/default/pisampler` (the strength a medium press becomes, out of 127): `64` gives the piano's own response, `108` is the default, higher is punchier. Reboot afterwards.
+- Medium-strength playing is boosted by default. To change it, edit `PISAMPLER_VELOCITY_MID` in `/etc/default/pisampler` (the strength a medium press becomes, out of 127): `64` gives the piano's own response, `90` is the default, higher is punchier (but leaves less room for soft playing). Reboot afterwards.
 
 **Crackles or dropouts**
 - Edit the settings file with `sudo nano /etc/default/pisampler`, change `PISAMPLER_NPERIODS=2` to `3`, save, reboot. If still crackling, set `PISAMPLER_PERIOD=256`.

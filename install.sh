@@ -137,7 +137,7 @@ PISAMPLER_SFZ_VOICES=128
 PISAMPLER_NORMALIZE_DB=-12
 # Touch response: the velocity a medium key press (64 of 127) is turned into.
 # 64 = unchanged; higher = medium playing sounds nearly as strong as the hardest press.
-PISAMPLER_VELOCITY_MID=108
+PISAMPLER_VELOCITY_MID=90
 # Screen: dim after this many seconds without a touch (0 = never), and how dim (percent).
 PISAMPLER_DIM_AFTER=20
 PISAMPLER_DIM_PERCENT=5
@@ -146,7 +146,7 @@ DEF
 grep -q '^PISAMPLER_VELOCITY_MID=' /etc/default/pisampler || cat >> /etc/default/pisampler <<'DEF'
 # Touch response: the velocity a medium key press (64 of 127) is turned into.
 # 64 = unchanged; higher = medium playing sounds nearly as strong as the hardest press.
-PISAMPLER_VELOCITY_MID=108
+PISAMPLER_VELOCITY_MID=90
 DEF
 # A desktop sound server would grab the DAC; make sure none starts for this user.
 systemctl --global mask pipewire.service pipewire.socket pipewire-pulse.service \

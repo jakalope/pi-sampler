@@ -657,6 +657,7 @@ class Controller:
         self._ready_since = 0.0
         self._ports_since = 0.0
         self._open = True            # engine wired to piano and output?
+        self._gain_seen = False      # was the gain stage there on the last look?
         self._usb_seen: tuple = ()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -798,6 +799,13 @@ class Controller:
             self._set(status="noaudio", message="Waiting for the audio system…", midi=())
             return
         self._set(midi=tuple(midi))
+        if has_gain and not self._gain_seen and self._wanted is not None and self._open:
+            # The gain stage came back (restarted): it has forgotten its settings.
+            set_pedal_switch(self._wanted.kind == "organ")
+            peak, target = cached_peak(self._wanted), normalize_target()
+            if peak and target and peak > 0.001:
+                set_gain(min(32.0, target / peak))
+        self._gain_seen = has_gain
 
         if self._wanted is None:
             if self.snap.status == "noaudio":
